@@ -79,6 +79,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 #liste-seuil i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
 #liste-pap .vite{color:#1a7f37}
 [hidden]{display:none!important}
+.perso{display:grid;gap:8px;margin:4px 0 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.perso label{display:grid;grid-template-columns:1fr 78px;align-items:center;gap:10px;font-size:14px}
+.perso input{width:100%;min-height:40px;padding:6px 8px;font:16px Figtree,sans-serif;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+.perso input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.perso .note{margin:0}
 </style>
 <main>
   <div id="map"></div>
@@ -98,10 +103,16 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
     </div>
 
     <div id="bloc-pap" hidden>
+      <h2>Mon trajet de porte à porte</h2>
+      <div class="perso">
+        <label for="t-gare">Trajet jusqu'à la gare (min)<input type="number" id="t-gare" min="0" max="300" step="5" value="30" inputmode="numeric"></label>
+        <label for="t-aero">Trajet jusqu'à l'aéroport (min)<input type="number" id="t-aero" min="0" max="300" step="5" value="45" inputmode="numeric"></label>
+        <label for="t-secu">Temps à l'aéroport avant le vol (min)<input type="number" id="t-secu" min="0" max="300" step="5" value="60" inputmode="numeric"></label>
+      </div>
       <h2>Temps de plus accepté en train</h2>
       <p class="val" id="v-tol"></p>
-      <input type="range" id="tol" min="-60" max="600" step="5" value="0" aria-label="Temps de plus accepté en train, en minutes">
-      <div class="reperes"><span style="left:9.1%">égalité</span><span style="left:27.3%">+2h</span><span style="left:45.5%">+4h</span><span style="left:63.6%">+6h</span><span style="left:81.8%">+8h</span><span style="left:100%;transform:translateX(-100%)">+10h</span></div>
+      <input type="range" id="tol" min="-120" max="600" step="5" value="0" aria-label="Temps de plus accepté en train, en minutes">
+      <div class="reperes"><span style="left:0;transform:none">−2h</span><span style="left:16.7%">égalité</span><span style="left:33.3%">+2h</span><span style="left:50%">+4h</span><span style="left:66.7%">+6h</span><span style="left:83.3%">+8h</span><span style="left:100%;transform:translateX(-100%)">+10h</span></div>
       <ol id="liste-pap"></ol>
     </div>
 
@@ -158,12 +169,16 @@ const EP = {
 const TOUTES = () => new Set([0, 1, 2, 3, 4]);
 const classeEp = (v, mode) => EP[mode].seuils.filter(s => v >= s).length;
 const nf = n => Math.round(n).toLocaleString("fr-FR");
-const hm = m => Math.floor(m / 60) + "h" + String(Math.round(m % 60)).padStart(2, "0");
+const hm = m => { m = Math.round(m); return Math.floor(m / 60) + "h" + String(m % 60).padStart(2, "0"); };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const $ = id => document.getElementById(id);
 
 const etat = {mode: "seuil", tol: 0, seuil: 240, ep: "pax", classes: new Set(CLASSES.map(c => c.v)), eps: TOUTES()};
-const ecart = p => p.porte_a_porte_train_min - p.porte_a_porte_avion_min;
+const perso = {gare: 30, aero: 45, secu: 60};
+const dureeVol = p => 30 + p.distance_km / 750 * 60;
+const papAvion = p => 2 * perso.aero + perso.secu + dureeVol(p);
+const papTrain = p => 2 * perso.gare + p.temps_train_min;
+const ecart = p => papTrain(p) - papAvion(p);
 const dedans = p => etat.mode === "seuil" ? p.temps_train_min <= etat.seuil : ecart(p) <= etat.tol;
 const duree = m => Math.abs(m) < 60 ? Math.round(Math.abs(m)) + " min" : hm(Math.abs(m));
 const visible = p => etat.classes.has(p.classe_train) && etat.eps.has(classeEp(p[EP[etat.ep].champ], etat.ep));
@@ -198,7 +213,7 @@ function popupVol(p) {
     <tr><td>Vols par an</td><td>${nf(p.vols)}</td></tr>
     <tr><td>Distance</td><td>${nf(p.distance_km)} km</td></tr>
     <tr class="sep"><td>En train</td><td>${train}</td></tr>
-    <tr><td>Porte à porte (estimé)</td><td>avion ${hm(p.porte_a_porte_avion_min)} · train ${hm(p.porte_a_porte_train_min)}</td></tr>
+    <tr><td>Porte à porte</td><td>avion ${hm(papAvion(p))} · train ${hm(papTrain(p))}</td></tr>
     <tr><td class="pt">soit</td><td class="pt">${ecart(p) <= 0 ? "train plus rapide de " + duree(ecart(p)) : "avion plus rapide de " + duree(ecart(p))}</td></tr>
     <tr class="sep"><td>CO₂ de l'avion</td><td>${nf(p.co2_avion_avec_trainees_t)} t/an</td></tr>
     <tr><td class="pt">sans les traînées</td><td class="pt">${nf(p.co2_avion_sans_trainees_t)} t</td></tr>
@@ -224,7 +239,7 @@ function dessinerVols() {
               opacity: ok ? 0.9 : 0.12, lineCap: "round"};
     },
     onEachFeature: (f, l) => {
-      l.bindPopup(popupVol(f.properties), {maxWidth: 320});
+      l.bindPopup(() => popupVol(f.properties), {maxWidth: 320});
       l.on("mouseover", () => l.setStyle({opacity: 1}));
       l.on("mouseout", () => volsLayer.resetStyle(l));
     }
@@ -336,6 +351,10 @@ $("seuil").addEventListener("input", e => {
   volsLayer.eachLayer(l => volsLayer.resetStyle(l));
 });
 const restyle = () => volsLayer.eachLayer(l => volsLayer.resetStyle(l));
+[["t-gare", "gare"], ["t-aero", "aero"], ["t-secu", "secu"]].forEach(([id, k]) => $(id).addEventListener("input", e => {
+  const v = Math.max(0, Math.min(300, +e.target.value || 0));
+  perso[k] = v; majChiffres(); restyle();
+}));
 $("tol").addEventListener("input", e => { etat.tol = +e.target.value; majChiffres(); restyle(); });
 document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", () => {
   etat.mode = r.value;
