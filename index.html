@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Et si on remplaçait l'avion par le train ?</title>
+<meta name="claude:search" content="Carte web interactive (Et si on remplaçait l'avion par le train ?) des vols intérieurs en France métropolitaine en 2024, colorés selon le temps du même trajet en train. Un curseur fait varier le seuil de temps en train, ou le temps de plus accepté en train par rapport à l'avion en porte à porte, et compte les liaisons, passagers et tonnes de CO2 concernés ; on peut basculer l'épaisseur des lignes entre passagers et CO2 évitable. Carte de flux Leaflet, exportée de QGIS avec qgis2web.">
+<link rel="stylesheet" href="css/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#16181d,#eceef2);--mute:light-dark(#5b616e,#a2a8b4);--line:light-dark(#e3e5e9,#262a33);--panel:light-dark(#f6f7f9,#161a21);--acc:#d7301f;--sea:light-dark(#dfe8f0,#1b2430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:20px clamp(16px,3vw,32px) 14px;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(24px,3.4vw,44px);font-weight:800}
+header p{margin:8px 0 0;color:var(--mute);max-width:75ch}
+.chiffres{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:14px}
+.chiffres div{font-size:14px;color:var(--mute)}
+.chiffres b{display:block;font-size:26px;font-weight:800;color:var(--ink);line-height:1.1}
+.chiffres .rouge b{color:var(--acc)}
+</style>
+<header>
+  <h1>Et si on remplaçait l'avion par le train ?</h1>
+  <div class="chiffres">
+    <div class="rouge"><b id="k-liaisons">–</b><span id="l-liaisons">liaisons affichées sous le seuil</span></div>
+    <div><b id="k-pax">–</b>passagers par an</div>
+    <div><b id="k-co2">–</b>t de CO₂ évitables par an</div>
+    <div><b id="k-seuil">–</b><span id="l-seuil">seuil de temps en train</span></div>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 190px)}
+#map{min-height:560px;background:var(--sea)}
+aside{border-left:1px solid var(--line);background:var(--panel);padding:16px 18px;overflow-y:auto;max-height:calc(100vh - 190px)}
+aside h2{font-size:15px;font-weight:800;margin:18px 0 8px}
+aside h2:first-child{margin-top:0}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.reperes{position:relative;height:18px;font-size:12px;color:var(--mute)}
+.reperes span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.choix label{display:flex;align-items:center;gap:10px;min-height:34px;font-size:15px;cursor:pointer}
+.choix input{width:18px;height:18px;accent-color:var(--acc);flex:none}
+.trait{flex:none;width:34px;border-radius:2px}
+.rond{flex:none;border:1.5px solid #333;border-radius:50%;background:#fff}
+.tir{flex:none;width:34px;border-top:3px dashed #4d4d4d}
+.leg{display:flex;align-items:center;gap:10px;font-size:14px;min-height:24px}
+@media(max-width:860px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line);max-height:none}#map{min-height:62vh}}
+.leaflet-popup-content{font:14px/1.45 Figtree,system-ui,sans-serif;margin:12px 14px;min-width:230px}
+.leaflet-popup-content h3{font-size:16px;margin:0 0 6px}
+.leaflet-popup-content table{border-collapse:collapse;width:100%}
+.leaflet-popup-content td{padding:2px 0;vertical-align:top}
+.leaflet-popup-content td:last-child{text-align:right;font-weight:600;padding-left:12px}
+.leaflet-popup-content .sep td{border-top:1px solid #e3e5e9;padding-top:6px}
+.leaflet-popup-content td.pt{font-size:12px;color:#6b7180;font-weight:400}
+.etiq{background:none;border:0;box-shadow:none;font:600 12px Figtree,sans-serif;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;padding:0}
+.etiq::before{display:none}
+.nord{background:rgba(255,255,255,.9);border-radius:6px;padding:4px 6px 2px;box-shadow:0 1px 4px rgba(0,0,0,.25);line-height:0}
+.nord svg{display:block}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.modes label{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;background:var(--bg)}
+.modes input{position:absolute;opacity:0;pointer-events:none}
+.modes label:has(input:checked){border-color:var(--acc);color:var(--acc)}
+.modes label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+.val{font-size:22px;font-weight:800;margin:4px 0 0}
+.val small{font-size:14px;font-weight:600;color:var(--mute)}
+#liste-pap,#liste-seuil{list-style:none;margin:10px 0 0;padding:0;font-size:14px;max-height:230px;overflow-y:auto;border-top:1px solid var(--line)}
+#liste-pap li,#liste-seuil li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
+#liste-pap li:hover,#liste-seuil li:hover{color:var(--acc)}
+#liste-pap b,#liste-seuil b{flex:none;font-weight:700}
+#liste-seuil i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+#liste-pap .vite{color:#1a7f37}
+[hidden]{display:none!important}
+</style>
+<main>
+  <div id="map"></div>
+  <aside>
+    <h2>Comparer selon</h2>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="seuil" checked>Temps en train</label>
+      <label><input type="radio" name="mode" value="pap">Porte à porte : train contre avion</label>
+    </div>
+
+    <div id="bloc-seuil">
+      <h2>Seuil de temps en train</h2>
+      <p class="val" id="v-seuil"></p>
+      <input type="range" id="seuil" min="120" max="480" step="15" value="240" aria-label="Seuil de temps en train">
+      <div class="reperes"><span style="left:0;transform:none">2h</span><span style="left:16.7%">3h</span><span style="left:33.3%">4h</span><span style="left:50%">5h</span><span style="left:66.7%">6h</span><span style="left:83.3%">7h</span><span style="left:100%;transform:translateX(-100%)">8h</span></div>
+      <ol id="liste-seuil"></ol>
+    </div>
+
+    <div id="bloc-pap" hidden>
+      <h2>Temps de plus accepté en train</h2>
+      <p class="val" id="v-tol"></p>
+      <input type="range" id="tol" min="-60" max="600" step="5" value="0" aria-label="Temps de plus accepté en train, en minutes">
+      <div class="reperes"><span style="left:9.1%">égalité</span><span style="left:27.3%">+2h</span><span style="left:45.5%">+4h</span><span style="left:63.6%">+6h</span><span style="left:81.8%">+8h</span><span style="left:100%;transform:translateX(-100%)">+10h</span></div>
+      <ol id="liste-pap"></ol>
+    </div>
+
+    <h2>Épaisseur des lignes selon</h2>
+    <div class="choix">
+      <label><input type="radio" name="ep" value="pax" checked> le nombre de passagers (par an, 2024)</label>
+      <label><input type="radio" name="ep" value="co2"> le CO₂ évitable (t/an)</label>
+    </div>
+    <div class="choix" id="leg-ep"></div>
+
+    <h2>Temps du trajet en train</h2>
+    <div class="choix" id="classes"></div>
+
+    <h2>Autres couches</h2>
+    <div class="choix">
+      <label><input type="checkbox" id="c-supp" checked><span class="tir"></span> Vols supprimés en 2023 (trafic 2019)</label>
+      <label><input type="checkbox" id="c-lgv" checked><span class="trait" style="height:5px;border:1px solid #2b2b2b;border-radius:0;background:repeating-linear-gradient(90deg,#2b2b2b 0 6px,#fff 6px 12px)"></span> Lignes à grande vitesse</label>
+      <label><input type="checkbox" id="c-aero" checked><span class="rond" style="width:16px;height:16px"></span> Aéroports (taille = trafic intérieur)</label>
+    </div>
+    <div id="leg-aero"></div>
+  </aside>
+</main>
+
+<style>
+footer{display:flex;flex-wrap:wrap;gap:2px 24px;border-top:1px solid var(--line);padding:6px clamp(16px,3vw,32px);font-size:12px;line-height:1.4;color:var(--mute)}
+footer p{margin:0}
+</style>
+<footer>
+  <p>Réalisation : LEMAIRE Hugo, le 20/12/2026 · Master AIR, Université Côte d'Azur</p>
+  <p>Sources des données : Eurostat · SNCF Voyageurs · ADEME · OurAirports</p>
+</footer>
+
+<script src="js/leaflet.js"></script>
+<script src="data/regions.js"></script>
+<script src="data/reseau.js"></script>
+<script src="data/vols.js"></script>
+<script src="data/supprimes.js"></script>
+<script src="data/aeroports.js"></script>
+<script>
+{
+const CLASSES = [
+  {v: "1. moins de 2h30", lib: "Moins de 2h30", col: "#7f0000"},
+  {v: "2. 2h30 à 4h", lib: "2h30 à 4h", col: "#d7301f"},
+  {v: "3. 4h à 6h", lib: "4h à 6h", col: "#fc8d59"},
+  {v: "4. plus de 6h", lib: "Plus de 6h", col: "#bdbdbd"}
+];
+const W = [1.5, 3, 5, 7.5, 10.5];
+const EP = {
+  pax: {champ: "passagers", seuils: [50e3, 100e3, 250e3, 500e3],
+        libs: ["moins de 50 000", "50 000 à 100 000", "100 000 à 250 000", "250 000 à 500 000", "plus de 500 000 passagers"]},
+  co2: {champ: "co2_evitable_avec_trainees_t", seuils: [10e3, 25e3, 50e3, 100e3],
+        libs: ["moins de 10 000 t", "10 000 à 25 000 t", "25 000 à 50 000 t", "50 000 à 100 000 t", "plus de 100 000 t"]}
+};
+const TOUTES = () => new Set([0, 1, 2, 3, 4]);
+const classeEp = (v, mode) => EP[mode].seuils.filter(s => v >= s).length;
+const nf = n => Math.round(n).toLocaleString("fr-FR");
+const hm = m => Math.floor(m / 60) + "h" + String(Math.round(m % 60)).padStart(2, "0");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const $ = id => document.getElementById(id);
+
+const etat = {mode: "seuil", tol: 0, seuil: 240, ep: "pax", classes: new Set(CLASSES.map(c => c.v)), eps: TOUTES()};
+const ecart = p => p.porte_a_porte_train_min - p.porte_a_porte_avion_min;
+const dedans = p => etat.mode === "seuil" ? p.temps_train_min <= etat.seuil : ecart(p) <= etat.tol;
+const duree = m => Math.abs(m) < 60 ? Math.round(Math.abs(m)) + " min" : hm(Math.abs(m));
+const visible = p => etat.classes.has(p.classe_train) && etat.eps.has(classeEp(p[EP[etat.ep].champ], etat.ep));
+
+const map = L.map("map", {zoomSnap: 0.25, minZoom: 4, maxZoom: 10, attributionControl: true});
+map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a> · export <a href="https://github.com/qgis2web/qgis2web">qgis2web</a>');
+
+const Nord = L.Control.extend({onAdd: () => {
+  const d = L.DomUtil.create("div", "nord");
+  d.title = "Nord";
+  d.innerHTML = '<svg width="30" height="44" viewBox="0 0 30 44" role="img" aria-label="Flèche nord"><text x="15" y="12" text-anchor="middle" font-family="Figtree,sans-serif" font-weight="800" font-size="13" fill="#16181d">N</text><path d="M15 15 L24 40 L15 34 Z" fill="#16181d"/><path d="M15 15 L6 40 L15 34 Z" fill="#fff" stroke="#16181d" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  return d;
+}});
+new Nord({position: "topright"}).addTo(map);
+L.control.scale({position: "bottomleft", metric: true, imperial: false, maxWidth: 150}).addTo(map);
+
+L.geoJSON(json_regions, {interactive: false, style: {color: "#ffffff", weight: 1, fillColor: "#eeeeee", fillOpacity: 1}}).addTo(map);
+
+const lgv = L.layerGroup([
+  L.geoJSON(json_reseau, {interactive: false, style: {color: "#2b2b2b", weight: 3, opacity: 0.85}}),
+  L.geoJSON(json_reseau, {interactive: false, style: {color: "#ffffff", weight: 1.4, opacity: 1, dashArray: "6 6", lineCap: "butt"}})
+]).addTo(map);
+
+function popupVol(p) {
+  const evol = p.evolution_2019_2024_pct == null ? "n.d." : (p.evolution_2019_2024_pct > 0 ? "+" : "") + p.evolution_2019_2024_pct.toLocaleString("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1}) + " %";
+  const train = p.train_direct === "oui"
+    ? `${esc(p.temps_train)} direct · ${p.trains_directs_par_jour} trains/jour`
+    : `${esc(p.temps_train)} · ${esc(p.correspondance)}`;
+  return `<h3>${esc(p.nom_liaison)}</h3><table>
+    <tr><td>Passagers 2024</td><td>${nf(p.passagers)}</td></tr>
+    <tr><td>Évolution depuis 2019</td><td>${evol}</td></tr>
+    <tr><td>Vols par an</td><td>${nf(p.vols)}</td></tr>
+    <tr><td>Distance</td><td>${nf(p.distance_km)} km</td></tr>
+    <tr class="sep"><td>En train</td><td>${train}</td></tr>
+    <tr><td>Porte à porte (estimé)</td><td>avion ${hm(p.porte_a_porte_avion_min)} · train ${hm(p.porte_a_porte_train_min)}</td></tr>
+    <tr><td class="pt">soit</td><td class="pt">${ecart(p) <= 0 ? "train plus rapide de " + duree(ecart(p)) : "avion plus rapide de " + duree(ecart(p))}</td></tr>
+    <tr class="sep"><td>CO₂ de l'avion</td><td>${nf(p.co2_avion_avec_trainees_t)} t/an</td></tr>
+    <tr><td class="pt">sans les traînées</td><td class="pt">${nf(p.co2_avion_sans_trainees_t)} t</td></tr>
+    <tr><td>CO₂ du train (TGV)</td><td>${nf(p.co2_train_t)} t/an</td></tr>
+    <tr class="sep"><td>CO₂ évitable</td><td>${nf(p.co2_evitable_avec_trainees_t)} t/an</td></tr>
+    <tr><td class="pt">sans les traînées</td><td class="pt">${nf(p.co2_evitable_sans_trainees_t)} t</td></tr>
+  </table>`;
+}
+
+const couleur = c => (CLASSES.find(k => k.v === c) || CLASSES[3]).col;
+let volsLayer = null;
+function dessinerVols() {
+  if (volsLayer) map.removeLayer(volsLayer);
+  const champ = EP[etat.ep].champ;
+  const tri = etat.ep === "pax" ? "passagers" : "co2_evitable_avec_trainees_t";
+  const feats = json_vols.features
+    .filter(f => visible(f.properties))
+    .sort((a, b) => b.properties[tri] - a.properties[tri]);
+  volsLayer = L.geoJSON({type: "FeatureCollection", features: feats}, {
+    style: f => {
+      const ok = dedans(f.properties);
+      return {color: couleur(f.properties.classe_train), weight: W[classeEp(f.properties[champ], etat.ep)],
+              opacity: ok ? 0.9 : 0.12, lineCap: "round"};
+    },
+    onEachFeature: (f, l) => {
+      l.bindPopup(popupVol(f.properties), {maxWidth: 320});
+      l.on("mouseover", () => l.setStyle({opacity: 1}));
+      l.on("mouseout", () => volsLayer.resetStyle(l));
+    }
+  }).addTo(map);
+  if (typeof suppLayer !== "undefined" && map.hasLayer(suppLayer)) suppLayer.bringToFront();
+  if (typeof aeroLayer !== "undefined" && map.hasLayer(aeroLayer)) aeroLayer.bringToFront();
+}
+
+const suppLayer = L.geoJSON(json_supprimes, {
+  style: f => ({color: "#4d4d4d", weight: W[classeEp(f.properties.passagers_2019, "pax")], opacity: 0.75, dashArray: "8 6", lineCap: "butt"}),
+  onEachFeature: (f, l) => {
+    const p = f.properties;
+    l.bindPopup(`<h3>${esc(p.nom_liaison)}</h3><table>
+      <tr><td>Statut</td><td>supprimée en 2023</td></tr>
+      <tr><td>Passagers 2019</td><td>${nf(p.passagers_2019)}</td></tr>
+      <tr><td>En train</td><td>${esc(p.temps_train)}</td></tr>
+      <tr><td>CO₂ de l'avion (2019)</td><td>${nf(p.co2_2019_avec_trainees_t)} t</td></tr></table>`);
+  }
+});
+
+const ETIQ = {
+  "Strasbourg": {direction: "top", offset: [0, -4]},
+  "Bâle-Mulhouse": {direction: "left", offset: [-6, 0]},
+  "Clermont-Ferrand": {direction: "bottom", offset: [0, 4]},
+  "Montpellier": {direction: "top", offset: [0, -4]},
+  "Biarritz": {direction: "left", offset: [-6, 0]},
+  "Paris-CDG": {direction: "right", offset: [8, -7]},
+  "Paris-Orly": {direction: "right", offset: [8, 7]},
+  "Béziers": {direction: "bottom", offset: [0, 4]},
+  "Pau": {direction: "top", offset: [0, -4]}
+};
+const MAX_AERO = Math.max(...json_aeroports.features.map(f => f.properties.passagers_interieurs));
+const rayon = p => (1.2 + 4 * Math.sqrt(p / MAX_AERO)) * 1.9;
+const nbLiaisons = {};
+json_vols.features.forEach(f => {
+  [f.properties.ville_a, f.properties.ville_b].forEach(v => nbLiaisons[v] = (nbLiaisons[v] || 0) + 1);
+});
+const aeroLayer = L.geoJSON(json_aeroports, {
+  pointToLayer: (f, ll) => L.circleMarker(ll, {radius: rayon(f.properties.passagers_interieurs), color: "#333", weight: 1.3, fillColor: "#fff", fillOpacity: 1}),
+  onEachFeature: (f, l) => {
+    const p = f.properties;
+    const pos = ETIQ[p.ville] || {direction: "right", offset: [6, 0]};
+    l.bindTooltip(esc(p.ville), {permanent: true, ...pos, className: "etiq"});
+    l.bindPopup(`<h3>${esc(p.ville)}</h3><table>
+      <tr><td>Aéroport</td><td>${esc(p.name)}</td></tr>
+      <tr><td>Passagers des vols intérieurs</td><td>${nf(p.passagers_interieurs)}</td></tr>
+      <tr><td>Nombre de liaisons</td><td>${nbLiaisons[p.ville] || 0}</td></tr></table>`);
+  }
+});
+
+function majChiffres() {
+  const sous = json_vols.features.map(f => f.properties).filter(p => visible(p) && dedans(p));
+  $("k-liaisons").textContent = sous.length;
+  $("k-pax").textContent = (sous.reduce((s, p) => s + p.passagers, 0) / 1e6).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " M";
+  $("k-co2").textContent = nf(sous.reduce((s, p) => s + p.co2_evitable_avec_trainees_t, 0));
+  if (etat.mode === "seuil") {
+    $("k-seuil").textContent = hm(etat.seuil);
+    const t = etat.seuil;
+    $("v-seuil").innerHTML = t === 150 ? "2h30 <small>seuil de la loi Climat</small>"
+      : t === 240 ? "4h00 <small>Convention citoyenne</small>"
+      : `${hm(t)} <small>de train au maximum</small>`;
+    $("l-seuil").textContent = "seuil de temps en train";
+    $("l-liaisons").textContent = "liaisons affichées sous le seuil";
+    const liste = sous.slice().sort((a, b) => a.temps_train_min - b.temps_train_min);
+    $("liste-seuil").innerHTML = liste.map(p =>
+      `<li data-n="${esc(p.nom_liaison)}"><span><i style="background:${couleur(p.classe_train)}"></i>${esc(p.nom_liaison)}</span><b>${hm(p.temps_train_min)}</b></li>`
+    ).join("") || "<li>Aucune liaison</li>";
+  } else {
+    const t = etat.tol;
+    $("k-seuil").textContent = t === 0 ? "0 min" : (t > 0 ? "+ " : "− ") + duree(t);
+    $("l-seuil").textContent = t >= 0 ? "de plus accepté en train" : "d'avance exigée pour le train";
+    $("l-liaisons").textContent = "liaisons où le train est compétitif";
+    $("v-tol").innerHTML = t === 0 ? "Égalité <small>même durée</small>"
+      : t > 0 ? `+ ${duree(t)} <small>le train est plus lent</small>`
+      : `− ${duree(t)} <small>le train est plus rapide</small>`;
+    const liste = sous.slice().sort((a, b) => ecart(a) - ecart(b));
+    $("liste-pap").innerHTML = liste.map(p => {
+      const e = ecart(p);
+      return `<li data-n="${esc(p.nom_liaison)}"><span>${esc(p.nom_liaison)}</span><b class="${e <= 0 ? "vite" : ""}">${e <= 0 ? "train −" + duree(e) : "train +" + duree(e)}</b></li>`;
+    }).join("") || "<li>Aucune liaison</li>";
+  }
+}
+
+function majLegendes() {
+  $("leg-ep").innerHTML = EP[etat.ep].libs.map((lib, i) => [lib, i]).reverse().map(([lib, i]) =>
+    `<label><input type="checkbox" value="${i}"${etat.eps.has(i) ? " checked" : ""}><span class="trait" style="height:${W[i]}px;background:#7f7f7f"></span>${lib}</label>`).join("");
+}
+$("leg-aero").innerHTML = [[5e6, "5 000 000"], [2e6, "2 000 000"], [5e5, "500 000"]].map(([p, lib]) => {
+  const d = Math.round(rayon(p) * 2);
+  return `<div class="leg"><span class="rond" style="width:${d}px;height:${d}px;margin-left:${(34 - d) / 2}px;margin-right:${(34 - d) / 2}px"></span>${lib} passagers</div>`;
+}).join("");
+
+$("classes").innerHTML = CLASSES.map(c =>
+  `<label><input type="checkbox" value="${c.v}" checked><span class="trait" style="height:4px;background:${c.col}"></span>${c.lib}</label>`).join("");
+$("classes").addEventListener("change", e => {
+  e.target.checked ? etat.classes.add(e.target.value) : etat.classes.delete(e.target.value);
+  dessinerVols(); majChiffres();
+});
+$("leg-ep").addEventListener("change", e => {
+  const mm = +e.target.value;
+  e.target.checked ? etat.eps.add(mm) : etat.eps.delete(mm);
+  dessinerVols(); majChiffres();
+});
+document.querySelectorAll("input[name=ep]").forEach(r => r.addEventListener("change", () => {
+  etat.ep = r.value; etat.eps = TOUTES(); majLegendes(); dessinerVols(); majChiffres();
+}));
+$("seuil").addEventListener("input", e => {
+  etat.seuil = +e.target.value; majChiffres();
+  volsLayer.eachLayer(l => volsLayer.resetStyle(l));
+});
+const restyle = () => volsLayer.eachLayer(l => volsLayer.resetStyle(l));
+$("tol").addEventListener("input", e => { etat.tol = +e.target.value; majChiffres(); restyle(); });
+document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", () => {
+  etat.mode = r.value;
+  $("bloc-seuil").hidden = etat.mode !== "seuil";
+  $("bloc-pap").hidden = etat.mode !== "pap";
+  majChiffres(); restyle();
+}));
+const zoomListe = e => {
+  const li = e.target.closest("li[data-n]"); if (!li) return;
+  volsLayer.eachLayer(l => { if (l.feature.properties.nom_liaison === li.dataset.n) { map.closePopup(); map.once("moveend", () => l.openPopup(l.getCenter())); map.fitBounds(l.getBounds(), {paddingTopLeft: [40, 300], paddingBottomRight: [40, 40], maxZoom: 7}); } });
+};
+$("liste-pap").addEventListener("click", zoomListe);
+$("liste-seuil").addEventListener("click", zoomListe);
+const bascule = (id, layer) => $(id).addEventListener("change", e => e.target.checked ? layer.addTo(map) : map.removeLayer(layer));
+bascule("c-supp", suppLayer); bascule("c-lgv", lgv); bascule("c-aero", aeroLayer);
+
+suppLayer.addTo(map);
+dessinerVols();
+aeroLayer.addTo(map);
+majLegendes(); majChiffres();
+map.fitBounds(L.geoJSON(json_regions).getBounds(), {padding: [10, 10]});
+}
+</script>
+</body>
+</html>
